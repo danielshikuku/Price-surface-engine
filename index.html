@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Price Surface Engine</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#edf2f4;--panel:#fff;--ink:#14283c;--mute:#5c6f80;--line:#cfdae0;--gain:#08766f;--mark:#b62b6c}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0e1a26;--panel:#162535;--ink:#e6eef3;--mute:#93a7b8;--line:#2b4054;--gain:#46c7b8;--mark:#f070a8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Bricolage Grotesque",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header,main{max-width:1180px;margin:auto;padding:20px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+h1{font-size:28px;margin:0}h2{margin:0 0 4px;font-size:22px}
+button,label.btn,a.btn{font:inherit;border:1px solid var(--ink);background:none;color:var(--ink);padding:7px 14px;border-radius:6px;cursor:pointer;text-decoration:none}
+:focus-visible,label:focus-within{outline:3px solid var(--mark)}
+input[type=file]{position:absolute;opacity:0;width:1px}
+main{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:20px;padding-top:0}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+section{background:var(--panel);border-radius:10px;padding:18px;overflow-x:auto}
+#status{grid-column:1/-1;margin:0;color:var(--mute)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:right;padding:8px 6px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+tbody tr{cursor:pointer}tr[aria-selected=true]{background:var(--bg)}
+td button{border:0;padding:0;text-align:left}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+dt{color:var(--mute)}dd{margin:0;font-size:22px;font-weight:700}
+svg{width:100%;height:auto;display:block;font-size:12px}
+svg text{fill:var(--mute)}
+</style></head><body>
+<header><h1>Price Surface Engine</h1><div>
+<label class="btn">Upload sales CSV<input type="file" id="file" accept=".csv"></label>
+<a class="btn" href="/api/sample.csv" download="sample.csv">Download sample</a>
+<button id="demo">Show demo data</button></div></header>
+<main><p id="status" role="status"></p><section id="list"></section><section id="detail"></section></main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const gbp=(v,d=0)=>(v<0?'−£':'£')+Math.abs(v).toLocaleString('en-GB',{minimumFractionDigits:d,maximumFractionDigits:d});
+let data;
+async function load(url,opts){
+  $('#status').textContent='Estimating demand…';
+  try{
+    const r=await fetch(url,opts), j=await r.json();
+    if(!r.ok) throw new Error(j.detail);
+    data=j; render();
+  }catch(e){$('#status').textContent='Could not analyse: '+e.message}
+}
+function render(){
+  const rs=data.results;
+  const sure=rs.filter(r=>r.action==='Raise'||r.action==='Lower');
+  $('#status').textContent=`${sure.length} of ${rs.length} products have a price move worth making, worth about ${gbp(sure.reduce((a,r)=>a+r.gain,0))} a month. ${data.skipped.length} skipped for thin data.`;
+  $('#list').innerHTML='<table><thead><tr><th>Product</th><th>Now</th><th>Best</th><th>Gain a month</th><th>Action</th></tr></thead><tbody>'+
+    rs.map((r,i)=>`<tr data-i="${i}"><td><button>${esc(r.unit)}</button></td><td>${gbp(r.price,2)}</td><td>${gbp(r.best_price,2)}</td><td>${gbp(r.gain)}</td><td>${r.action}</td></tr>`).join('')+'</tbody></table>';
+  document.querySelectorAll('tbody tr').forEach(tr=>tr.onclick=()=>show(+tr.dataset.i));
+  show(0);
+}
+function chart(r,key,title,band){
+  const c=r.curve,x=c.price,ys=c[key],all=band?[...c.low,...c.high]:ys;
+  const y0=Math.min(0,...all),y1=Math.max(...all)||1,W=620,H=250;
+  const X=p=>60+(p-x[0])/(x.at(-1)-x[0]||1)*(W-75), Y=v=>H-30-(v-y0)/(y1-y0||1)*(H-50);
+  const pts=a=>a.map((v,i)=>X(x[i])+','+Y(v)).join(' ');
+  const mark=(p,t,col,y)=>p<x[0]||p>x.at(-1)?'':`<line x1="${X(p)}" x2="${X(p)}" y1="18" y2="${H-30}" stroke="${col}" stroke-dasharray="4 3"/><text x="${X(p)}" y="${y}" text-anchor="middle">${t}</text>`;
+  const poly=band?`<polygon fill="var(--gain)" opacity=".18" points="${pts(c.high)} ${c.low.map((v,i)=>X(x[i])+','+Y(v)).reverse().join(' ')}"/>`:'';
+  return `<h3>${title}</h3><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${title}">${poly}
+  <polyline fill="none" stroke="var(--gain)" stroke-width="3" points="${pts(ys)}"/>
+  ${mark(r.price,'Now','var(--mute)',12)}${mark(r.best_price,'Best','var(--mark)',H-16)}
+  <text x="0" y="${Y(y1)+4}">${Math.round(y1).toLocaleString()}</text><text x="0" y="${Y(y0)}">${Math.round(y0).toLocaleString()}</text>
+  <text x="60" y="${H-2}">${gbp(x[0],2)}</text><text x="${W}" y="${H-2}" text-anchor="end">${gbp(x.at(-1),2)}</text></svg>`;
+}
+function show(i){
+  const r=data.results[i];
+  document.querySelectorAll('tbody tr').forEach(t=>t.setAttribute('aria-selected',+t.dataset.i===i));
+  const stat=(k,v)=>`<div><dt>${k}</dt><dd>${v}</dd></div>`;
+  $('#detail').innerHTML=`<h2>${esc(r.unit)}</h2><p>${r.note}</p><dl>
+  ${stat('Causal elasticity',r.elasticity??'Unknown')}
+  ${stat('Naive regression says',r.ols_elasticity)}
+  ${r.true_elasticity!=null?stat('True value (demo)',r.true_elasticity):''}
+  ${stat('Gain, 90% interval',gbp(r.gain_low)+' to '+gbp(r.gain_high))}
+  ${stat('Instrument strength (F)',r.first_stage_f)}
+  ${stat('Holdout forecast error',(r.backtest_error*100).toFixed(0)+'%')}</dl>`+
+  (r.curve?chart(r,'profit','Monthly profit by price (£)',true)+chart(r,'demand','Weekly units by price',false):'');
+}
+$('#demo').onclick=()=>load('/api/demo');
+$('#file').onchange=e=>{const f=e.target.files[0];if(f)load('/api/analyse',{method:'POST',headers:{'Content-Type':'text/csv'},body:f});e.target.value=''};
+load('/api/demo');
+</script></body></html>
