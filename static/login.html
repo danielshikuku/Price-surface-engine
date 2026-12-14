@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in to Price Surface Engine</title>
+<style>
+:root{color-scheme:light dark}
+body{font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0}
+form{display:grid;gap:12px;width:min(320px,90vw)}
+input,button{font:inherit;padding:10px;border-radius:6px;border:1px solid gray}
+button{background:#08766f;color:#fff;cursor:pointer}
+</style></head><body>
+<form><h1>Price Surface Engine</h1>
+<label for="email">Email</label><input id="email" type="email" autocomplete="username" required>
+<label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+<button>Sign in</button><p id="msg" role="alert"></p></form>
+<script>
+const f=document.querySelector('form'),msg=document.querySelector('#msg');
+f.onsubmit=async e=>{
+  e.preventDefault(); msg.textContent='';
+  try{
+    const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({email:f.email.value,password:f.password.value})});
+    if(r.ok) return location.assign('/');
+    msg.textContent=(await r.json()).detail;
+  }catch{msg.textContent='Could not sign in. Check that the server is running.'}
+};
+</script></body></html>

@@ -31,7 +31,7 @@ svg text{fill:var(--mute)}
 <header><h1>Price Surface Engine</h1><div>
 <label class="btn">Upload sales CSV<input type="file" id="file" accept=".csv"></label>
 <a class="btn" href="/api/sample.csv" download="sample.csv">Download sample</a>
-<button id="demo">Show demo data</button></div></header>
+<button id="demo">Show demo data</button> <button id="out">Sign out</button></div></header>
 <main><p id="status" role="status"></p><section id="list"></section><section id="detail"></section></main>
 <script>
 const $=s=>document.querySelector(s);
@@ -41,7 +41,8 @@ let data;
 async function load(url,opts){
   $('#status').textContent='Estimating demand…';
   try{
-    const r=await fetch(url,opts), j=await r.json();
+    const r=await fetch(url,opts); if(r.status===401) return location.assign('/login');
+    const j=await r.json();
     if(!r.ok) throw new Error(j.detail);
     data=j; render();
   }catch(e){$('#status').textContent='Could not analyse: '+e.message}
@@ -81,6 +82,7 @@ function show(i){
   ${stat('Holdout forecast error',(r.backtest_error*100).toFixed(0)+'%')}</dl>`+
   (r.curve?chart(r,'profit','Monthly profit by price (£)',true)+chart(r,'demand','Weekly units by price',false):'');
 }
+$('#out').onclick=async()=>{await fetch('/api/logout',{method:'POST'});location.assign('/login')};
 $('#demo').onclick=()=>load('/api/demo');
 $('#file').onchange=e=>{const f=e.target.files[0];if(f)load('/api/analyse',{method:'POST',headers:{'Content-Type':'text/csv'},body:f});e.target.value=''};
 load('/api/demo');
